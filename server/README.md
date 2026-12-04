@@ -591,7 +591,8 @@ em `shared/world/city.ts` (fonte da verdade; o servidor do mundo guarda a cópia
 
 ## Escritório compartilhado (relay)
 
-Junta os escritórios de vários computadores num Habblaud central (`relay/`, pacote em `shared/relay.ts`):
+Junta os escritórios de vários computadores num Habblaud central (`relay/`, pacote em `shared/relay.ts`). Passo a
+passo para quem instala, com o porquê de cada escolha: [`docs/escritorio-compartilhado.md`](../docs/escritorio-compartilhado.md).
 
 ```
 computador da Ana ─┐
@@ -614,7 +615,9 @@ computador da Carla ┘
   (sem avisos nem feed do que já existia). Sem pacote por `HABBLAUD_RELAY_TTL` segundos (padrão 60), os agentes do
   membro saem. Terminal, histórico, mensagens e permissões não valem para agentes de outros computadores.
 - **Membros** (`relay/members.ts`): `<dataDir>/relay-members.json` (ou `HABBLAUD_RELAY_MEMBERS_FILE`), relido quando
-  muda, só com o SHA-256 de cada token. `npm run relay:member -- add <id> "<Nome>" | rotate <id> | remove <id> | list`.
+  muda, só com o SHA-256 de cada token. `npm run relay:member -- add <id> "<Nome>" | rotate <id> | remove <id> | list`;
+  `npm run relay:member -- password` lê uma senha da entrada padrão e mostra o hash para o `HABBLAUD_REMOTE_PASSWORD_HASH`
+  (sem os certificados e o `.env` que o `remote:setup` cria).
 - **A rota** (`relay/http.ts`) é atendida depois do guard (Host em `HABBLAUD_ALLOWED_HOSTS`, JSON) e **antes** do login
   da porta remota: o token do membro é a credencial. Respostas: `200 {ok, agents}`, `400` (pacote inválido), `401`.
 - **Habblaud World:** desligado no central (`config.ts`), porque o World só recebe o escritório real de um computador.
@@ -630,7 +633,7 @@ npm run relay:member -- add ana "Ana"        # mostra o token da Ana (uma vez)
 HABBLAUD_RELAY_HUB=1 HABBLAUD_ALLOWED_HOSTS=escritorio.exemplo.com HABBLAUD_REMOTE_USER=amigos HABBLAUD_REMOTE_PASSWORD_HASH='scrypt:...' HABBLAUD_REMOTE_HOST=127.0.0.1 HABBLAUD_REMOTE_PORT=4748 HABBLAUD_REMOTE_INSECURE_HTTP=1 HABBLAUD_REMOTE_TRUST_PROXY=127.0.0.1 HABBLAUD_REMOTE_ALLOW=none npm start
 ```
 
-O hash da senha sai do `npm run remote:setup -- --no-service` (grava no `.env`). Em cada computador:
+O hash da senha sai do `read -rs S && printf %s "$S" | npm run -s relay:member -- password`. Em cada computador:
 `HABBLAUD_RELAY_URL=https://escritorio.exemplo.com HABBLAUD_RELAY_TOKEN=hbr_... npm start` (ou no `.env` do Docker, ou
 no serviço). Sem proxy, a porta remota com o certificado do `remote:setup` também serve: aí cada computador aponta
 `HABBLAUD_RELAY_CA` para o `ca.crt`.

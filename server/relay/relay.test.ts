@@ -16,7 +16,8 @@ import { createRelayRoute } from './http';
 import { hashRelayToken, newRelayToken, RelayMembers, serializeMembers, type RelayMember } from './members';
 import { RelaySource } from './source';
 import { RelayUplink } from './uplink';
-import { run as memberCli } from '../../scripts/relay-member';
+import { passwordHash, run as memberCli } from '../../scripts/relay-member';
+import { parsePasswordHash, verifyPassword } from '../remote/password';
 
 setQuiet(true);
 
@@ -268,6 +269,14 @@ describe('membros', () => {
     expect(memberCli(['remove', 'ana'], env, () => {})).toBe(0);
     expect(new RelayMembers(join(dir, 'relay-members.json')).all()).toEqual([]);
     expect(newRelayToken()).toMatch(/^hbr_[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('password: o hash serve para o login da porta remota', async () => {
+    const hash = await passwordHash('uma senha boa\n');
+    const parsed = parsePasswordHash(hash);
+    expect(parsed).toBeDefined();
+    expect(await verifyPassword('uma senha boa', parsed!)).toBe(true);
+    expect(await passwordHash('\n')).toBeUndefined();
   });
 });
 

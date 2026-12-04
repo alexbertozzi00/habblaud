@@ -19,7 +19,8 @@ do meio (0.**3**.0).
   e projeto (`HABBLAUD_RELAY_ROOMS=project` junta quem está num projeto de mesmo nome). Sai só o que o escritório já
   mostra, sem caminhos de pasta, pedidos de permissão nem respostas pendentes; `HABBLAUD_RELAY_DETAILS=0` também tira
   comandos e caminhos das atividades. Membro sem envio por 60 s sai do escritório. No central o Habblaud World fica
-  desligado, porque ele só recebe o escritório real de um computador.
+  desligado, porque ele só recebe o escritório real de um computador. Passo a passo de uma VPS com HTTPS e login,
+  explicando cada escolha, em `docs/escritorio-compartilhado.md`.
 
 ## [1.0.5] - 2026-12-04
 

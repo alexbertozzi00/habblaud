@@ -3988,5 +3988,7 @@ export const ES: Readonly<Record<string, string>> = {
   "{0} não é membro.": "{0} no es miembro.",
   "{0} removido.": "{0} eliminado.",
   "Nenhum membro em {0}.": "Ningún miembro en {0}.",
-  "Uso: npm run relay:member -- add <id> [\"Nome\"] | rotate <id> | remove <id> | list": "Uso: npm run relay:member -- add <id> [\"Nombre\"] | rotate <id> | remove <id> | list",
+  "Uso: npm run relay:member -- add <id> [\"Nome\"] | rotate <id> | remove <id> | list | password": "Uso: npm run relay:member -- add <id> [\"Nombre\"] | rotate <id> | remove <id> | list | password",
+  "Digite a senha e tecle Enter (ela aparece na tela; prefira: read -rs S && printf %s \"$S\" | npm run -s relay:member -- password).": "Escriba la contraseña y pulse Enter (aparece en pantalla; mejor: read -rs S && printf %s \"$S\" | npm run -s relay:member -- password).",
+  "Senha vazia.": "Contraseña vacía.",
 };
