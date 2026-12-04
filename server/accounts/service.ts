@@ -50,8 +50,11 @@ export class AccountsService {
   readonly usage = new UsageStore();
   /** Contas do Claude Code (config dirs). */
   private list_: AccountEntry[] = [];
-  /** Contas das outras ferramentas, por ferramenta (setProviderAccounts). */
-  private external = new Map<Provider, AccountEntry[]>();
+  /**
+   * Contas das outras ferramentas, por grupo: o nome da ferramenta (setProviderAccounts) ou um grupo próprio, como o
+   * dos membros do escritório compartilhado (setGroupAccounts com 'relay').
+   */
+  private external = new Map<string, AccountEntry[]>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private statuslineTimer: ReturnType<typeof setInterval> | null = null;
   private readonly statusline: StatuslineUsageReader | null;
@@ -130,8 +133,17 @@ export class AccountsService {
    * eles que vão em AgentInfo.account. Conta que saiu perde o uso guardado.
    */
   setProviderAccounts(provider: Exclude<Provider, 'claude'>, list: readonly ProviderAccountInput[]): readonly AccountEntry[] {
+    return this.setGroupAccounts(provider, provider, list);
+  }
+
+  /**
+   * Como setProviderAccounts, para um grupo que não é uma ferramenta (ex.: 'relay', os membros do escritório
+   * compartilhado, cujas contas são do Claude Code mas de outros computadores): entriesOf(provider) não as devolve, e
+   * o watcher, o histórico e o statusline continuam só com as contas deste computador.
+   */
+  setGroupAccounts(group: string, provider: Provider, list: readonly ProviderAccountInput[]): readonly AccountEntry[] {
     const taken = new Set(this.list_.map((e) => e.id));
-    for (const [p, entries] of this.external) if (p !== provider) for (const e of entries) taken.add(e.id);
+    for (const [g, entries] of this.external) if (g !== group) for (const e of entries) taken.add(e.id);
     const next = list.map((input): AccountEntry => {
       const base = input.detected.id || basename(input.dir) || input.dir;
       let id = base;
@@ -139,11 +151,11 @@ export class AccountsService {
       taken.add(id);
       return { id, provider, dir: input.dir, detected: { ...input.detected, id, provider } };
     });
-    const prev = this.external.get(provider) ?? [];
+    const prev = this.external.get(group) ?? [];
     let changed = JSON.stringify(prev) !== JSON.stringify(next);
     for (const e of prev) if (!next.some((n) => n.id === e.id)) changed = this.usage.forget(e.id) || changed;
-    if (next.length) this.external.set(provider, next);
-    else this.external.delete(provider);
+    if (next.length) this.external.set(group, next);
+    else this.external.delete(group);
     if (this.usageViewChanged()) changed = true;
     if (changed) this.opts.onChange();
     return next;

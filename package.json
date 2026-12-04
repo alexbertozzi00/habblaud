@@ -47,6 +47,7 @@
     "service:status": "tsx scripts/service-install.ts status",
     "remote:setup": "tsx scripts/remote-setup.ts",
     "remote:mdns": "tsx scripts/remote-mdns.ts",
+    "relay:member": "tsx scripts/relay-member.ts",
     "release": "tsx scripts/release.ts"
   },
   "devDependencies": {

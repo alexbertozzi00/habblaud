@@ -589,6 +589,52 @@ em `shared/world/city.ts` (fonte da verdade; o servidor do mundo guarda a cópia
   200 ms) e `close`; no modo demonstração, `FakeWorldStream` (20 prédios com o meu no lote (3,1), 5 pessoas andando
   nas calçadas e uma sentada num banco da praça, minimapa, `afk` depois de 60 s; `?perf=N` enche N lotes).
 
+## Escritório compartilhado (relay)
+
+Junta os escritórios de vários computadores num Habblaud central (`relay/`, pacote em `shared/relay.ts`):
+
+```
+computador da Ana ─┐
+computador do Bruno ┼─ POST /api/relay/push (Bearer <token do membro>) ──> central (HABBLAUD_RELAY_HUB=1) ──> navegadores
+computador da Carla ┘
+```
+
+- **Quem manda** (`relay/uplink.ts`, ligado por `HABBLAUD_RELAY_URL` + `HABBLAUD_RELAY_TOKEN`): é o Habblaud normal do
+  computador, que continua com o escritório local. A cada mudança do `Office` (no máximo 1 envio/s) e a cada 15 s sem
+  mudança, manda o estado **completo** dos agentes (`buildRelayPacket`): nome da sala (nunca o caminho), personagem,
+  status, tarefas, números e as últimas 8 atividades. Pedidos de permissão, respostas pendentes e perguntas não saem;
+  com `HABBLAUD_RELAY_DETAILS=0` também não saem o detalhe das atividades nem os comandos dos shells. Agentes do demo
+  ficam de fora. Falha = nova tentativa com espera crescente (até 60 s).
+- **O central** (`relay/source.ts`, uma `AgentSource`): valida o pacote (`parseRelayPacket`: tipos, tamanhos, até 200
+  agentes, texto cortado e sem caracteres de controle) e reconcilia com o `Office`. Agente `relay:<membro>:<id local>`,
+  conta = o membro (`AccountsService.setGroupAccounts('relay', ...)`, fora das contas do Claude Code deste computador),
+  sala `/~relay/<membro>/<projeto>` exibida como "projeto · Membro" (ou `/~relay/<projeto>` com
+  `HABBLAUD_RELAY_ROOMS=project`). As atividades sintetizadas pelo status na origem (`#wait:`, `#done:`, `#busy:`,
+  `#shell-wait:`) ficam de fora: o `Office` do central sintetiza as dele. O primeiro pacote de um membro entra como boot
+  (sem avisos nem feed do que já existia). Sem pacote por `HABBLAUD_RELAY_TTL` segundos (padrão 60), os agentes do
+  membro saem. Terminal, histórico, mensagens e permissões não valem para agentes de outros computadores.
+- **Membros** (`relay/members.ts`): `<dataDir>/relay-members.json` (ou `HABBLAUD_RELAY_MEMBERS_FILE`), relido quando
+  muda, só com o SHA-256 de cada token. `npm run relay:member -- add <id> "<Nome>" | rotate <id> | remove <id> | list`.
+- **A rota** (`relay/http.ts`) é atendida depois do guard (Host em `HABBLAUD_ALLOWED_HOSTS`, JSON) e **antes** do login
+  da porta remota: o token do membro é a credencial. Respostas: `200 {ok, agents}`, `400` (pacote inválido), `401`.
+- **Habblaud World:** desligado no central (`config.ts`), porque o World só recebe o escritório real de um computador.
+  Nos computadores que mandam, nada muda.
+
+Central numa VPS, com o HTTPS do Caddy (certificado válido, sem nada para instalar nos computadores) na frente da porta
+remota, que pede login a quem abre no navegador:
+
+```sh
+# na VPS (Node 22.12+): npm ci && npm run build
+npm run relay:member -- add ana "Ana"        # mostra o token da Ana (uma vez)
+# Caddyfile:  escritorio.exemplo.com { reverse_proxy 127.0.0.1:4748 }
+HABBLAUD_RELAY_HUB=1 HABBLAUD_ALLOWED_HOSTS=escritorio.exemplo.com HABBLAUD_REMOTE_USER=amigos HABBLAUD_REMOTE_PASSWORD_HASH='scrypt:...' HABBLAUD_REMOTE_HOST=127.0.0.1 HABBLAUD_REMOTE_PORT=4748 HABBLAUD_REMOTE_INSECURE_HTTP=1 HABBLAUD_REMOTE_TRUST_PROXY=127.0.0.1 HABBLAUD_REMOTE_ALLOW=none npm start
+```
+
+O hash da senha sai do `npm run remote:setup -- --no-service` (grava no `.env`). Em cada computador:
+`HABBLAUD_RELAY_URL=https://escritorio.exemplo.com HABBLAUD_RELAY_TOKEN=hbr_... npm start` (ou no `.env` do Docker, ou
+no serviço). Sem proxy, a porta remota com o certificado do `remote:setup` também serve: aí cada computador aponta
+`HABBLAUD_RELAY_CA` para o `ca.crt`.
+
 ## Variáveis de ambiente
 
 | Variável | Padrão | Uso |
@@ -619,6 +665,14 @@ em `shared/world/city.ts` (fonte da verdade; o servidor do mundo guarda a cópia
 | `HABBLAUD_ALLOWED_HOSTS` | — | nomes extras aceitos no `Host`/`Origin` (vírgula); `localhost`, `*.localhost` e IPs sempre valem |
 | `HABBLAUD_WORLD_URL` | `https://server.habblaud.com` | servidor do Habblaud World: só `https://` ou `wss://`, sem caminho; `http://127.0.0.1:*` só no modo dev (recusada, o World fica desligado). O prédio sobe pelo WebSocket na mesma origem (`/v1/socket`) |
 | `HABBLAUD_WORLD` | ligado | `0` (`false`, `off`, `no`) desliga o Habblaud World: rotas 404, nada na interface e nada sai |
+| `HABBLAUD_RELAY_URL` | — | escritório compartilhado: origem do central para onde este escritório é mandado (`https://`; `http://` só no loopback ou com `HABBLAUD_RELAY_INSECURE=1`) |
+| `HABBLAUD_RELAY_TOKEN` / `HABBLAUD_RELAY_TOKEN_FILE` | — | token do membro (de `npm run relay:member -- add`); o arquivo vence |
+| `HABBLAUD_RELAY_CA` | — | certificado da CA (PEM) do central, quando ele não tem um certificado público |
+| `HABBLAUD_RELAY_DETAILS` | ligado | `0` manda só o texto curto das atividades (sem comandos nem caminhos) |
+| `HABBLAUD_RELAY_HUB` | desligado | `1` faz deste Habblaud o central do escritório compartilhado (e desliga o Habblaud World) |
+| `HABBLAUD_RELAY_MEMBERS_FILE` | `<dataDir>/relay-members.json` | membros do central |
+| `HABBLAUD_RELAY_ROOMS` | `member` | `project` põe na mesma sala quem trabalha num projeto de mesmo nome |
+| `HABBLAUD_RELAY_TTL` | `60` | segundos sem envio até os agentes de um membro saírem (10 a 3600) |
 | `HABBLAUD_WORLD_DEV` | desligado (`--dev` liga) | `1` aceita o servidor do mundo em `http://127.0.0.1` ou `ws://127.0.0.1` |
 
 No hook de permissão (ambiente do Claude Code; os argumentos `--port`/`--timeout` gravados pelo instalador têm
@@ -672,6 +726,7 @@ O repositório é também um marketplace de plugins do Claude Code (`.claude-plu
 - `permissions/` — responder pelo escritório (permissões e perguntas): registro dos pedidos (`registry.ts`, com a validação e as regras de decisão em `registry-parse.ts`), rotas (`http.ts`) e a busca da chamada no transcript (`transcript.ts`).
 - `messages/` — mensagens pelo escritório: fila, presença das sessões e prazos (`registry.ts`) e rotas (`http.ts`).
 - `updates/` — verificação de versão nova nas releases do GitHub (`checker.ts`).
+- `relay/` — escritório compartilhado: configuração (`config.ts`), membros e tokens (`members.ts`), a fonte do central (`source.ts`), a rota `POST /api/relay/push` (`http.ts`) e o envio de cada computador (`uplink.ts`); o pacote fica em `shared/relay.ts`.
 - `world/` — Habblaud World: sessão em `world.json` (`settings.ts`), cliente do servidor do mundo (`client.ts`), ALTCHA (`altcha.ts`), a conta (`service.ts`), as rotas `/api/world/*` (`http.ts`) e o prédio no mundo (`uplink.ts`, com `ids.ts`, `tokens.ts`, `theme.ts` e `signals.ts`).
 
 Testes: `npx vitest run server shared` (fixtures sintéticas em `server/test/fixtures.ts`; os scripts do host —

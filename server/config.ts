@@ -8,6 +8,7 @@ import { discoverObservedClaudeDirs } from './accounts/detect';
 import { parseAllowedHosts } from './http/guard';
 import { parseRemoteConfig, type RemoteConfig } from './http/remote';
 import { parseGithubRepo } from './updates/checker';
+import { parseRelayConfig, type RelayConfig } from './relay/config';
 import { tr } from '../shared/i18n';
 
 export interface ServerConfig {
@@ -74,6 +75,11 @@ export interface ServerConfig {
   remoteWarning?: string;
   /** Habblaud World (server/world/): conta, personagem e, nas próximas fases, o prédio no mundo. */
   world: WorldConfig;
+  /**
+   * Escritório compartilhado (server/relay/): `hub` = este Habblaud junta os escritórios dos membros (HABBLAUD_RELAY_HUB=1);
+   * `uplink` = este Habblaud manda o próprio escritório para um central (HABBLAUD_RELAY_URL).
+   */
+  relay: RelayConfig;
 }
 
 export interface WorldConfig {
@@ -309,6 +315,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
   const pkg = readPackage(rootDir);
   const remote = parseRemoteConfig(env, inDocker);
   const opencode = parseOpenCodeConfig(env);
+  const dataDir = resolve(env.HABBLAUD_DATA_DIR?.trim() || (inDocker ? '/data' : join(home, '.habblaud')));
+  const relay = parseRelayConfig(env, dataDir);
+  // O central do escritório compartilhado junta agentes de outros computadores: o Habblaud World só recebe o escritório
+  // real de UM computador (shared/world/README.md, "Dados verdadeiros"), então no central ele fica desligado.
+  const world = parseWorldConfig(env, argv);
   return {
     port: Number.isFinite(port) && port > 0 && port < 65536 ? port : 4747,
     host,
@@ -317,7 +328,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     inDocker,
     home,
     claudeDirs: discoverObservedClaudeDirs(env, home),
-    dataDir: resolve(env.HABBLAUD_DATA_DIR?.trim() || (inDocker ? '/data' : join(home, '.habblaud'))),
+    dataDir,
     usageDir: resolve(env.HABBLAUD_USAGE_DIR?.trim() || join(home, '.habblaud', 'usage')),
     allowedHosts: parseAllowedHosts(env.HABBLAUD_ALLOWED_HOSTS),
     terminal: terminalOffReason(env, host, inDocker) === undefined,
@@ -336,6 +347,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     codexAppServer: codexAppServerOffReason(env, host, inDocker) === undefined,
     remote: remote.config,
     remoteWarning: remote.warning,
-    world: parseWorldConfig(env, argv),
+    world: relay.hub ? { ...world, enabled: false } : world,
+    relay,
   };
 }

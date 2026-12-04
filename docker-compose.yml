@@ -57,6 +57,15 @@ services:
       HABBLAUD_WORLD: ${HABBLAUD_WORLD:-}
       HABBLAUD_WORLD_URL: ${HABBLAUD_WORLD_URL:-}
       HABBLAUD_WORLD_DEV: ${HABBLAUD_WORLD_DEV:-}
+      # Escritório compartilhado (server/relay/): mandar este escritório para um central (URL + token do membro) ou
+      # ser o central (HABBLAUD_RELAY_HUB=1, que desliga o Habblaud World).
+      HABBLAUD_RELAY_URL: ${HABBLAUD_RELAY_URL:-}
+      HABBLAUD_RELAY_TOKEN: ${HABBLAUD_RELAY_TOKEN:-}
+      HABBLAUD_RELAY_DETAILS: ${HABBLAUD_RELAY_DETAILS:-}
+      HABBLAUD_RELAY_INSECURE: ${HABBLAUD_RELAY_INSECURE:-}
+      HABBLAUD_RELAY_HUB: ${HABBLAUD_RELAY_HUB:-}
+      HABBLAUD_RELAY_ROOMS: ${HABBLAUD_RELAY_ROOMS:-}
+      HABBLAUD_RELAY_TTL: ${HABBLAUD_RELAY_TTL:-}
     # O host visto de dentro do container (servidor do Habblaud World local em teste: HABBLAUD_WORLD_URL=
     # http://host.docker.internal:<porta> com HABBLAUD_WORLD_DEV=1). No Docker Desktop o nome já existe; no Linux,
     # host-gateway o aponta para o host. Inofensivo sem o World.

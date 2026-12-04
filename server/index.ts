@@ -46,6 +46,10 @@ import { CodexHistory } from './sources/codex/history';
 import { CodexSource } from './sources/codex/source';
 import { OpenCodeSource } from './sources/opencode/source';
 import { ExternalSource } from './sources/external/source';
+import { RelayMembers } from './relay/members';
+import { createRelayRoute } from './relay/http';
+import { RelaySource } from './relay/source';
+import { RelayUplink } from './relay/uplink';
 import { createBuildReader, readBuildInfo } from './build';
 import { UpdateChecker } from './updates/checker';
 import { getLocale, tr } from '../shared/i18n';
@@ -93,7 +97,7 @@ const roomAliases = new RoomAliases(join(config.dataDir, 'rooms.json'));
 roomAliases.load();
 
 // Office, contas e fontes de agentes se referenciam (avisos de mudança / fontes): ligação tardia.
-const late: { office?: Office; agents?: SourceSet; permissions?: PermissionRegistry; messages?: MessageRegistry; codexAppServer?: CodexAppServerService; ptys?: PtyManager; ptyOff?: string } = {};
+const late: { relay?: RelaySource; office?: Office; agents?: SourceSet; permissions?: PermissionRegistry; messages?: MessageRegistry; codexAppServer?: CodexAppServerService; ptys?: PtyManager; ptyOff?: string } = {};
 // Versão nova: consulta a release mais recente no GitHub a cada 6 h (HABBLAUD_UPDATE_CHECK=0 desliga).
 const updates = new UpdateChecker({
   current: config.version,
@@ -127,9 +131,12 @@ const accounts = new AccountsService({
   usageDir: config.usageDir,
   onChange: () => late.office?.markDirty(),
 });
+// Escritório compartilhado, no central (server/relay/): os escritórios dos membros entram por POST /api/relay/push.
+const relayHub = config.relay.hub;
+const relayMembers = relayHub ? new RelayMembers(relayHub.membersFile) : undefined;
 const office = new Office({
   names,
-  roomAlias: (path) => roomAliases.get(path),
+  roomAlias: (path) => roomAliases.get(path) ?? late.relay?.roomTitle(path),
   roomTitles: config.roomTitles,
   version: config.version,
   // No modo dev o Vite serve o cliente direto do código-fonte: não há build para comparar.
@@ -167,6 +174,22 @@ const codexLive: CodexLive | undefined = codex;
 // HABBLAUD_EXTERNAL=0 desliga (a rota responde 404).
 const external = config.external ? new ExternalSource({ accounts, office, ttlMin: config.externalTtlMin }) : undefined;
 if (external) agents.add(external);
+const relay = relayHub ? new RelaySource({ accounts, office, names, rooms: relayHub.rooms, ttlS: relayHub.ttlS }) : undefined;
+if (relay) agents.add(relay);
+late.relay = relay;
+const relayRoute = relay && relayMembers ? createRelayRoute({ members: relayMembers, source: relay }) : undefined;
+// Escritório compartilhado, em cada computador: manda o escritório daqui para o central (HABBLAUD_RELAY_URL).
+const relayUplink = config.relay.uplink
+  ? new RelayUplink({
+      config: config.relay.uplink,
+      version: config.version,
+      // O que veio de outro computador (este também sendo um central) não é reenviado.
+      agents: () => office.list().filter((a) => !relay?.owns(a.id)),
+      roomName: (roomId) => office.roomName(roomId),
+      subscribe: (cb) => office.onChange(cb),
+      booting: () => office.isBooting(),
+    })
+  : undefined;
 // Chave local do hook do Codex (codex/key.ts), só com o Codex no escritório: a prova das chamadas do hook que não vêm
 // pelo loopback (no Docker, todas). Fora do Docker, ~/.habblaud/codex-hook.key (a pasta do codex-hook.json que o hook lê),
 // criada se faltar, depois da migração do ~/.codetown lá em cima; no Docker, só lida do arquivo que o docker:up monta
@@ -431,6 +454,7 @@ messages?.start();
 stats.start();
 updates.start();
 worldUplink?.start();
+relayUplink?.start();
 const ticker = setInterval(() => {
   try {
     office.tick();
@@ -542,6 +566,7 @@ server.on('request', (req, res) => {
   const url = parseUrl(req);
   try {
     if (guard(req, res)) return;
+    if (relayRoute?.(req, res, url.pathname)) return;
     if (!api(req, res, url) && !brand(req, res, url.pathname)) fallback(req, res, url);
   } catch (err) {
     log.warn(tr('Erro ao responder {0} {1}: {2}', [req.method, url.pathname, errMsg(err)]));
@@ -576,6 +601,8 @@ if (config.remote) {
       const url = parseUrl(req);
       try {
         if (guard(req, res)) return;
+        // O central do escritório compartilhado: quem manda é o servidor de um membro, com o token dele (sem login).
+        if (relayRoute?.(req, res, url.pathname)) return;
         if (gate(req, res, url)) return;
         if (!api(req, res, url) && !brand(req, res, url.pathname)) fallback(req, res, url);
       } catch (err) {
@@ -659,8 +686,15 @@ server.listen(config.port, config.host, () => {
           : tr('   Mensagens ao Codex: sem o binário do Codex (codex no PATH ou HABBLAUD_CODEX_BIN); o auxiliar npm run codex:bridge também serve.'),
     );
   }
+  for (const w of config.relay.warnings) log.warn(`   ${w}.`);
+  if (relayHub && relayMembers) {
+    const n = relayMembers.all().length;
+    log.info(tr('   Escritório compartilhado: central ligado, {0} membro(s) em {1}; salas por {2}.', [n, relayHub.membersFile, relayHub.rooms === 'project' ? tr('projeto') : tr('membro')]));
+    log.info(tr('   Habblaud World: desligado no central do escritório compartilhado (o World só recebe o escritório real de um computador).'));
+  }
+  if (relayUplink) log.info(tr('   Escritório compartilhado: mandando este escritório para {0}{1}.', [config.relay.uplink!.url, config.relay.uplink!.details ? '' : tr(' (sem detalhes)')]));
   if (config.world.warning) log.warn(`   ${config.world.warning}.`);
-  log.info(
+  if (!relayHub) log.info(
     !world
       ? tr('   Habblaud World: escondido (HABBLAUD_WORLD=0).')
       : !config.world.url
@@ -698,6 +732,7 @@ function shutdown(signal: string): void {
   worldViewer?.stop();
   worldUplink?.stop();
   world?.stop();
+  relayUplink?.stop();
   names.flush();
   void closeVite?.();
   remoteListener?.close();

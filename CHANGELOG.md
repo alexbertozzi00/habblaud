@@ -10,6 +10,17 @@ do meio (0.**3**.0).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Escritório compartilhado: os agentes de vários computadores no mesmo escritório.** Um Habblaud central (por
+  exemplo numa VPS, com `HABBLAUD_RELAY_HUB=1`) recebe o escritório de cada membro, e cada computador manda o seu com
+  `HABBLAUD_RELAY_URL` e o token do membro, gerado no central por `npm run relay:member -- add <id> "<Nome>"`. Cada
+  membro vira uma conta com o nome dele, e os agentes chegam com o nome e a aparência de origem, numa sala por membro
+  e projeto (`HABBLAUD_RELAY_ROOMS=project` junta quem está num projeto de mesmo nome). Sai só o que o escritório já
+  mostra, sem caminhos de pasta, pedidos de permissão nem respostas pendentes; `HABBLAUD_RELAY_DETAILS=0` também tira
+  comandos e caminhos das atividades. Membro sem envio por 60 s sai do escritório. No central o Habblaud World fica
+  desligado, porque ele só recebe o escritório real de um computador.
+
 ## [1.0.5] - 2026-12-04
 
 ### Adicionado
